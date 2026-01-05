@@ -1,0 +1,511 @@
+---
+title: "Analysis of RBDs"
+author: "ZainabSR"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+# Relationship Between RNA-Binding Protein Status and Presence of RNA-Binding Domains
+
+```{r}
+# make a subtable 
+Sig_proteins_RBP_RBDs <- Search_Results_Proteins[, c("Entry_Name","RBD_list", "RBP_status", "Is_RBP")]
+
+# =========================================
+# Create a data frame of RBP vs RBD
+# =========================================
+
+library(dplyr)
+library(tidyr)
+
+# 1. Create RBD_presence column
+Sig_proteins_RBP_RBDs$RBD_presence <- ifelse(
+  is.na(Sig_proteins_RBP_RBDs$RBD_list),
+  "No RBD",
+  "Has RBD"
+)
+
+# 2. Summarise counts and pivot wider
+Comparison_RBPs <- Sig_proteins_RBP_RBDs %>%
+  group_by(RBP_status, RBD_presence) %>%
+  summarise(Count = n(), .groups = "drop") %>%
+  pivot_wider(
+    names_from = RBD_presence,
+    values_from = Count,
+    values_fill = 0
+  )
+
+save(Sig_proteins_RBP_RBDs, file = "Sig_proteins_RBP_RBDs.Rdata")
+save(Comparison_RBPs, file = "Compare_RBPs.Rdata")
+```
+
+## Explanation of Functions used
+
+-   The function [**is.na()**]{.underline} is used to check for missing values (NA) in the data set. In this context, it helps identify proteins for which no RBD information is available.
+
+[**CREATE A TABLE THAT CORRELATES THE VARIABLES (NUMBER OF PROTEINS)**]{.underline}
+
+-   group_by(RBP_status, RBD_presence) → Groups proteins by both categorical variables.
+
+-   summarise(Count = n()) → Counts how many proteins fall into each combination.
+
+-   pivot_wider() → Spreads the data so you get columns for "Has RBD" and "No RBD" (instead of long format).
+
+-   values_fill = 0 → Ensures missing combinations show up as 0 instead of NA.
+
+## Group bar plot
+
+```{r, fig.width=6, fig.height=8}
+
+# 3. Convert to numeric matrix (exclude RBP_status column)
+Comparison_RBPs_mat <- as.matrix(Comparison_RBPs[, -1])  # only numeric columns
+
+# 4. Create barplot
+cols <- c("#FFFACD", "#CD5555")
+par(family ="serif")
+bp <- barplot(
+  t(Comparison_RBPs_mat),  # transpose for grouped bars
+  beside = TRUE,
+  col = cols,
+  ylim = c(0, 150),
+  main = "Assessing RBD Presence Among RNA-Binding Proteins",
+  xlab = "RBP Status",
+  ylab = "Number of Proteins",
+  xaxt ="n",
+  legend.text = colnames(Comparison_RBPs_mat),
+  args.legend = list(x = "topright")
+)
+
+# 5. Add x-axis labels
+group_midpoints <- colMeans(bp)
+axis(side = 1, at = group_midpoints, labels = Comparison_RBPs$RBP_status)
+```
+
+# Compare the RBDs of RNA binding significant and non significant proteins
+
+-   first load the tables
+    -   significant proteins search results : proteins with RBDs
+    -   non significant proteins seach results : proteins with RBDs
+
+```{r}
+#load the csv
+save(Significant_Proteins_wRBD_Search_Results_Proteins, file = "Significant_Proteins_wRBD_Search_Results_Proteins.RData")
+load("Significant_Proteins_wRBD_Search_Results_Proteins.RData")
+
+save(Non_significant_proteins_wRBD_Search_Results_Proteins, file = "Non_significant_proteins_wRBD_Search_Results_Proteins.RData")
+load("Non_significant_proteins_wRBD_Search_Results_Proteins.RData")
+```
+
+-   Create a table with the IPRs that overlap , and are unique
+-   Create a venn diagram or a histogram of the table
+-   Interpret which IPRs are uniquely in the significant protein RBD list
+
+```{r}
+# Load libraries
+library(stringr)
+library(dplyr)
+library(tidyr)
+
+# --- Helper function: extract IPR–protein mappings ---
+get_ipr_protein_pairs <- function(df, protein_col = "Entry_Name", rbd_col = "RBD_list") {
+  df %>%
+    mutate(IPR = str_extract_all(!!sym(rbd_col), "IPR\\d+")) %>%
+    unnest(IPR) %>%
+    select(Protein = !!sym(protein_col), IPR)
+}
+
+# --- Extract mappings for both datasets ---
+sig_pairs <- get_ipr_protein_pairs(Significant_Proteins_wRBD_Search_Results_Proteins)
+nonsig_pairs <- get_ipr_protein_pairs(Non_significant_proteins_wRBD_Search_Results_Proteins)
+
+# --- Combine into a single summary table ---
+all_iprs <- union(sig_pairs$IPR, nonsig_pairs$IPR)
+
+ipr_summary <- data.frame(IPR = all_iprs) %>%
+  left_join(
+    sig_pairs %>%
+      group_by(IPR) %>%
+      summarise(Significant_Proteins = paste(unique(Protein), collapse = ", ")),
+    by = "IPR"
+  ) %>%
+  left_join(
+    nonsig_pairs %>%
+      group_by(IPR) %>%
+      summarise(Non_significant_Proteins = paste(unique(Protein), collapse = ", ")),
+    by = "IPR"
+  )
+
+# --- Replace NAs with empty strings ---
+ipr_summary[is.na(ipr_summary)] <- ""
+
+# --- View or export ---
+View(ipr_summary)
+
+# Optionally, save to CSV for later reference
+# write.csv(ipr_summary, "IPR_Significant_vs_NonSignificant_Proteins.csv", row.names = FALSE)
+
+
+```
+
+plot histogram of overlapping IPRs
+
+```{r}
+
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# sig_pairs and nonsig_pairs already defined
+
+# 1. Counts per IPR per group (unique proteins)
+sig_counts <- sig_pairs %>%
+  distinct(Protein, IPR) %>%
+  count(IPR, name = "Sig_n")
+
+nonsig_counts <- nonsig_pairs %>%
+  distinct(Protein, IPR) %>%
+  count(IPR, name = "Nonsig_n")
+
+ipr_classes <- full_join(sig_counts, nonsig_counts, by = "IPR") %>%
+  mutate(
+    Sig_n        = replace_na(Sig_n, 0),
+    Nonsig_n     = replace_na(Nonsig_n, 0),
+    Overlap_n    = pmin(Sig_n, Nonsig_n),
+    Sig_only_n   = pmax(Sig_n - Nonsig_n, 0),
+    Nonsig_only_n = pmax(Nonsig_n - Sig_n, 0)
+  )
+
+# 2. Filter to IPRs supported by at least 5 proteins in total
+ipr_classes_filtered <- ipr_classes %>%
+  filter(Sig_n + Nonsig_n >= 5)
+
+# 3. Long format for stacked horizontal barplot
+ipr_long <- ipr_classes_filtered %>%
+  select(IPR, Sig_only_n, Overlap_n, Nonsig_only_n) %>%
+  pivot_longer(-IPR, names_to = "Class", values_to = "Count")
+
+# 4. Plot
+ggplot(ipr_long, aes(x = IPR, y = Count, fill = Class)) +
+  geom_col() +
+  theme_bw() +
+  theme(
+    axis.text.x  = element_text(angle = 90, vjust = 0.5, hjust = 1, family = "serif"),
+    plot.title   = element_text(family = "serif"),
+    axis.title.y = element_text(family = "serif")
+  ) +
+  scale_fill_manual(
+    values = c(
+      Sig_only_n    = "#AEC6CF",
+      Overlap_n     = "#C1E1C1",
+      Nonsig_only_n = "#FFB6C1"
+    ),
+    labels = c(
+      Nonsig_only_n = "Non-Significant shift only",
+      Overlap_n     = "Overlap",
+      Sig_only_n    = "Significant shift only"
+    ),
+    name = NULL
+  ) +
+  labs(
+    x = NULL,
+    y = "Number of proteins",
+    title = "IPR distribution across significant and non-significant proteins"
+  )
+
+
+
+```
+
+## Plot graphs of the IPRs
+
+-   Graph with the frequency of IPRs in significantly shifting proteins
+
+```{r}
+
+# Extract all IPRs from significant proteins
+sig_iprs <- unlist(str_extract_all(Significant_Proteins_wRBD_Search_Results_Proteins$RBD_list, "IPR\\d+"))
+
+# Count frequencies
+ipr_freq <- table(sig_iprs)
+
+# Keep only IPRs that occur more than once
+ipr_freq_filtered <- ipr_freq[ipr_freq > 2]
+
+# Plot barplot
+par(family = "serif")
+par(mar = c(4,4,4,4), oma = c(1,1,1,1))
+barplot(ipr_freq_filtered,
+        col = "#B4CDCD",
+        las = 2,            # rotate x-axis labels
+        main = "Distribution of IPRs in Significant Proteins",
+        xlab = "",
+        ylab = "Frequency",
+        cex.names = 0.8     # adjust label size if needed
+)
+
+```
+
+## IPR000504 proteins and make a graph
+
+```{r}
+library(dplyr)
+library(stringr)
+library(tidyr)
+
+# 1. Filter proteins that contain IPR000504
+ipr000504_proteins <- Significant_Proteins_wRBD_Search_Results_Proteins %>%
+  filter(str_detect(RBD_list, "IPR000504")) %>%
+  select(Entry_Name, RBD_list)
+
+# 2. Extract the numeric frequency of IPR000504 (handles semicolons and spaces)
+ipr000504_proteins <- ipr000504_proteins %>%
+  mutate(Freq = str_extract(RBD_list, "IPR000504\\s*\\[(\\d+)\\]") %>%
+           str_remove_all("IPR000504\\s*\\[|\\]") %>%
+           as.numeric())
+
+
+
+# 4. Create a named vector for plotting
+protein_freq <- setNames(ipr000504_proteins$Freq, ipr000504_proteins$Entry_Name)
+
+# 5. Plot barplot
+par(family = "serif")
+par(mar = c(6, 4, 4, 2))  # add space for x labels
+barplot(protein_freq,
+        col = "#EEE9BF",
+        las = 2,
+        main = "Frequency of IPR000504 (RNA recognition motif domain)",
+        xlab = "",
+        ylab = "Frequency",
+        cex.names = 0.5)
+```
+
+# GO enrichment analysis of RBPs without RBD
+
+```{r}
+library(dplyr)
+
+Sig_proteins_noRBD <- Sig_proteins_RBP_RBDs %>%
+  filter(RBD_presence == "No RBD",
+         Is_RBP == "TRUE")
+
+
+# Save as RData
+save(Sig_proteins_noRBD,
+     file = "Sig_proteins_noRBD.RData")
+
+# Save as CSV
+write.csv(Sig_proteins_noRBD,
+          file = "Sig_proteins_noRBD.csv",
+          row.names = FALSE)
+
+```
+
+```{r}
+library(dplyr)
+
+Sig_proteins_hasRBD <- Sig_proteins_RBP_RBDs %>%
+  filter(RBD_presence == "Has RBD",
+         Is_RBP == TRUE)
+
+# Save as RData
+save(Sig_proteins_hasRBD,
+     file = "Sig_proteins_hasRBD.RData")
+
+# Save as CSV
+write.csv(Sig_proteins_hasRBD,
+          file = "Sig_proteins_hasRBD.csv",
+          row.names = FALSE)
+
+```
+
+FOLD ENRICHMENT ANALYSIS OF BIOLOGICAL PROCESSES
+
+```{r}
+library(readr)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# 1. Read lines and extract the GO table
+lines   <- read_lines("analysis (2).txt")
+hdr_idx <- grep("^GO biological process complete", lines)
+
+go_raw <- read_tsv(
+  I(lines[hdr_idx:length(lines)]),
+  show_col_types = FALSE
+)
+
+# 2. Rename columns
+go <- go_raw %>%
+  rename(
+    term       = `GO biological process complete`,
+    FE_noRBD   = `Sig_proteins_noRBD.csv (fold Enrichment)`,
+    FDR_noRBD  = `Sig_proteins_noRBD.csv (FDR)`,
+    FE_hasRBD  = `Sig_proteins_hasRBD.csv (fold Enrichment)`,
+    FDR_hasRBD = `Sig_proteins_hasRBD.csv (FDR)`
+  )
+
+# 3. Coerce fold enrichment columns safely and drop rows with NA
+go_num <- go %>%
+  mutate(
+    FE_noRBD  = suppressWarnings(as.numeric(FE_noRBD)),
+    FE_hasRBD = suppressWarnings(as.numeric(FE_hasRBD))
+  ) %>%
+  filter(!is.na(FE_noRBD) & !is.na(FE_hasRBD))
+
+# 4. Keep GO terms significant in at least one set, then pivot
+go_long <- go_num %>%
+  filter(FDR_noRBD < 0.05 | FDR_hasRBD < 0.05) %>%
+  select(term, FE_noRBD, FE_hasRBD) %>%
+  pivot_longer(
+    cols = c(FE_noRBD, FE_hasRBD),
+    names_to  = "Set",
+    values_to = "FoldEnrichment"
+  ) %>%
+  mutate(
+    Set = recode(Set,
+                 FE_noRBD  = "Sig_proteins_noRBD",
+                 FE_hasRBD = "Sig_proteins_hasRBD")
+  )
+
+# 5. Horizontal stacked barplot:
+ggplot(go_long,
+       aes(x = FoldEnrichment,
+           y = reorder(term, FoldEnrichment),
+           fill = Set)) +
+  geom_col() +
+  coord_flip() +
+  theme_bw() +
+  theme(
+    axis.text.y  = element_text(size = 7),
+    legend.title = element_blank()
+  ) +
+  labs(
+    x = "Fold enrichment",
+    y = "GO biological process",
+    title = "GO term enrichment: Sig_proteins_noRBD vs Sig_proteins_hasRBD"
+  )
+
+
+```
+
+Generate a plot for GO enrichment
+
+```{r}
+# Base R device
+png("GO_top_grouped_bars.png", width = 2200, height = 1600, res = 300)
+
+p <- ggplot(go_top_long,
+            aes(x = FoldEnrichment, y = term, fill = Set)) +
+  geom_col(position = position_dodge(width = 0.8)) +
+  scale_fill_manual(
+    values = c(
+      "Sig_proteins_noRBD"  = "#FFB6C1",
+      "Sig_proteins_hasRBD" = "#AEC6CF"
+    ),
+    labels = c(
+      "Sig_proteins_noRBD"  = "No RBD",
+      "Sig_proteins_hasRBD" = "Has RBD"
+    ),
+    name = NULL
+  ) +
+  theme_bw(base_family = "serif") +
+  theme(
+    axis.text.y  = element_text(size = 7),
+    legend.text  = element_text(family = "serif"),
+    plot.title   = element_text(family = "serif"),
+    axis.title.x = element_text(family = "serif"),
+    axis.title.y = element_text(family = "serif")
+  ) +
+  labs(
+    x = "Fold enrichment",
+    y = "GO biological process",
+    title = "Top enriched GO terms: Has RBD vs No RBD (grouped bars)"
+  )
+
+print(p)
+dev.off()
+
+
+```
+
+```{r}
+# Dot bubble plot 
+go_dot <- go_num %>%
+  rename(
+    Count_noRBD  = `Sig_proteins_noRBD.csv (108)`,
+    Count_hasRBD = `Sig_proteins_hasRBD.csv (105)`
+  ) %>%
+  mutate(
+    Count_noRBD  = as.numeric(Count_noRBD),
+    Count_hasRBD = as.numeric(Count_hasRBD),
+    minFDR       = pmin(FDR_noRBD, FDR_hasRBD, na.rm = TRUE)
+  ) %>%
+  # keep significant terms
+  filter(minFDR < 0.05)
+
+go_dot_long <- go_dot %>%
+  select(term, Count_noRBD, Count_hasRBD, FDR_noRBD, FDR_hasRBD) %>%
+  pivot_longer(
+    cols = starts_with("Count_"),
+    names_to  = "Set",
+    values_to = "Count"
+  ) %>%
+  mutate(
+    FDR = ifelse(Set == "Count_noRBD", FDR_noRBD, FDR_hasRBD),
+    Set = recode(Set,
+                 Count_noRBD  = "Sig_proteins_noRBD",
+                 Count_hasRBD = "Sig_proteins_hasRBD"),
+    term = factor(term, levels = rev(unique(term)))
+  )
+
+ggplot(go_dot_long,
+       aes(x = Set, y = term, size = Count, colour = -log10(FDR))) +
+  geom_point() +
+  scale_colour_viridis_c(option = "plasma") +
+  theme_bw() +
+  theme(
+    axis.text.y  = element_text(size = 7),
+    legend.title = element_blank()
+  ) +
+  labs(
+    x = "",
+    y = "GO biological process",
+    title = "GO term enrichment: counts and significance (Has RBD vs No RBD)"
+  )
+
+```
+
+```{r}
+# Log fold enrichment ratio plot 
+go_ratio <- go_num %>%
+  mutate(
+    minFDR  = pmin(FDR_noRBD, FDR_hasRBD, na.rm = TRUE),
+    log2FE  = log2(FE_hasRBD / FE_noRBD)
+  ) %>%
+  filter(minFDR < 0.05) %>%
+  mutate(term = factor(term, levels = rev(term[order(log2FE)])))
+
+ggplot(go_ratio,
+       aes(x = log2FE, y = term)) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_col(fill = "steelblue") +
+  theme_bw() +
+  theme(
+    axis.text.y = element_text(size = 7)
+  ) +
+  labs(
+    x = "log2(FE_hasRBD / FE_noRBD)",
+    y = "GO biological process",
+    title = "Relative enrichment of GO terms in Has RBD vs No RBD sets"
+  )
+
+```
+
+# Look at Proteins that are RBP but lack a RBD and find a potential mech of action for them
+
+```{r}
+# make a subtable 
+Super_Imp_Sig_proteins_RBP_RBDs <- Super_Important_Proteins_RBP2GO[, c("Entry_Name","RBD_list", "RBP_status", "Is_RBP")]
+```

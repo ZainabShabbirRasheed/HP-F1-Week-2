@@ -1,0 +1,525 @@
+---
+title: "MS_Analysis_Zainab_Homework"
+author: "ZainabSR"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+## Load raw data
+
+-   function is load ("), DON'T FORGET THE ""
+-   For viewing the table , first load the table and then run the view
+-   dim () is used to find the nrows and ncoloumns of the table
+-   head () is used to view the first few rows of the table, by putting (,50) you view the first 50 rows of the table
+
+```{r}
+#Load table and view 
+load("ctrl_table.Rdata")
+load("rnase_table.Rdata")
+View(CTRL_table)
+View(RNASE_table)
+dim(CTRL_table)
+dim(RNASE_table)
+head(CTRL_table,50)
+```
+
+## Random selection
+
+-   [**CODE IS NOT IN THIS FILE BECAUSE THE TABLE HAS ALREADY BEEN MADE**]{.underline}
+-   If you would like to have a reproducible random selection - e.g. in case you need to repeat the analysis. You can use the function set.seed() in R. Check the function set.seed() with ?set.seed() in the R Console.
+-   set.seed(70) \# but it could also be set.seed(149) or set.seed(942). Take your favorite numbers
+-   sel_table \<- table[sample(nrow(table),500),]
+    -   it takes 500 rows randomly
+    -   because the rows are proteins , it selects 500 random proteins
+    -   set seed is used to get the same random numbers everytime
+-   head(sel_table)
+-   nrow() is a function that calculates the number of rows from a dataframe.
+-   dim(sel_table)
+
+## Correlation
+
+-   Calculate the correlation for Rep1 vs. Rep2, Rep2 vs. Rep3 and Rep3 vs. Rep1 of the CTRL sample, all fractions at once.
+
+-   unlist : unfolds the data frame into a long vector
+
+-   as.vector : convert the table into a vector
+
+```{r unlist the replicates and label them}
+ctrl_rep1 <- unlist(as.vector(CTRL_table [,c(1:25)]))
+ctrl_rep2 <- unlist(as.vector(CTRL_table [,c(26:50)]))
+ctrl_rep3 <- unlist(as.vector(CTRL_table [,c(51:75)]))
+rnase_rep1 <- unlist(as.vector(RNASE_table[,C(1:25)]))
+rnase_rep2 <- unlist (as.vector(RNASE_table [,c(26:50)]))
+rnase_rep3 <-unlist (as.vector(RNASE_table [,c(51:75)]))
+
+```
+
+-   use the cor function to find the correlation between rep1-rep2, rep2-rep3, rep3-1
+
+### Pearson correlation
+
+```{r correlation between the replicates}
+cor(
+  c(ctrl_rep1,ctrl_rep2,ctrl_rep3),
+  c(ctrl_rep2,ctrl_rep3,ctrl_rep1),
+  method = "pearson"
+  )
+cor(
+  c(rnase_rep1,rnase_rep2,rnase_rep3),
+  c(rnase_rep2,rnase_rep3,rnase_rep1),
+  method = "pearson"
+  )
+```
+
+### Spearman correlation
+
+```{r}
+cor(
+  c(ctrl_rep1,ctrl_rep2,ctrl_rep3),
+  c(ctrl_rep2,ctrl_rep3,ctrl_rep1),
+  method = "spearman"
+  )
+cor(
+  c(rnase_rep1,rnase_rep2,rnase_rep3),
+  c(rnase_rep2,rnase_rep3,rnase_rep1),
+  method = "spearman"
+  )
+```
+
+## Plots
+
+-   for the spearman plot instead of using the protein intensities the plot uses ranks assigned to these values
+
+### Pearson plot
+
+```{r}
+plot(c(ctrl_rep1,ctrl_rep2,ctrl_rep3),
+     c(ctrl_rep2,ctrl_rep3,ctrl_rep1))
+plot(c(rnase_rep1,rnase_rep2,rnase_rep3),
+     c(rnase_rep2,rnase_rep3,rnase_rep1))
+```
+
+### Spearman plot
+
+```{r}
+plot(
+  rank(c(ctrl_rep1,ctrl_rep2,ctrl_rep3)),
+     rank (c(ctrl_rep2,ctrl_rep3,ctrl_rep1))
+  )
+plot(
+  rank(c(rnase_rep1,rnase_rep2,rnase_rep3)),
+     rank(c(rnase_rep2,rnase_rep3,rnase_rep1))
+  )
+
+```
+
+-   making the plot simpler
+
+```{r}
+plot(ctrl_vector_123,ctrl_vector_231)
+plot(rnase_vector_123, rnase_vector_231)
+```
+
+## Visualizing plot
+
+### Labeling the axis
+
+-   Labeling the plot use functions like xlab, ylab and main
+-   if the y axis title is overlapping with the y axis units then remove the ylab and just add another text
+-   to convert the x and y axis units into scientific format
+    -   first remove the already existing units by using xaxt = ""
+    -   then use the library sfsmisc and function eaxis to get the scientific format of the numbers
+
+```{r labelling the plot}
+library(sfsmisc)
+plot(c(ctrl_rep1,ctrl_rep2,ctrl_rep3),
+     c(ctrl_rep2,ctrl_rep3,ctrl_rep1),
+     xlab = "CTRL_1_2_3", ylab = "",
+     mtext("CTRL2_3_1", side = 2, line = 4),
+     xaxt = "n", yaxt = "n",
+     main = "Control correlation scatter plot",
+     )
+eaxis (side = 1)
+eaxis (side = 2)
+# Define the parameters (size)
+par(mar=c(3,3,3,3), oma =c(1,1,1,1))
+```
+
+### Trendline
+
+-   use the function lm
+-   before that create a vector the two 'groups' that you're comparing
+-   After running the lm function we get
+    -   intercept : 6876.7449
+    -   slope (ctrl_vector_231) : 0.9792
+
+```{r}
+ctrl_vector_123 <- (c(ctrl_rep1,ctrl_rep2,ctrl_rep3))
+ctrl_vector_231 <- (c(ctrl_rep2,ctrl_rep3,ctrl_rep1))
+
+lm_model <- lm(ctrl_vector_123~ctrl_vector_231)
+
+par(mar=c(3,3,3,3), oma =c(1,1,1,1))
+plot(ctrl_vector_123,
+     ctrl_vector_231,
+     xlab = "CTRL_1_2_3", ylab = "",
+     mtext("CTRL2_3_1", side = 2, line = 4),
+     xaxt = "n", yaxt = "n",
+     main = "Control correlation scatter plot",
+     )
+
+eaxis (side = 1)
+eaxis (side = 2)
+
+abline (lm_model,col("black"), lwd=1)
+
+#rnase
+
+rnase_vector_123 <- (c(rnase_rep1,rnase_rep2,rnase_rep3))
+rnase_vector_231 <- (c(rnase_rep2,rnase_rep3,ctrl_rep1))
+
+lm_model <- lm(rnase_vector_123~rnase_vector_231)
+
+par(mar=c(3,3,3,3), oma =c(1,1,1,1))
+plot(rnase_vector_123,
+     rnase_vector_231,
+     xlab = "RNASE_1_2_3", ylab = "",
+     mtext("RNASE2_3_1", side = 2, line = 4),
+     xaxt = "n", yaxt = "n",
+     main = "RNASE correlation scatter plot",
+     )
+
+eaxis (side = 1)
+eaxis (side = 2)
+
+abline (lm_model,col("black"), lwd=1)
+```
+
+### Change the graphics
+
+#### Pearsons - Control correlation scatter plot result
+
+```{r, fig.width=7, fig.height=5}
+
+# prepare grouping
+n1 <- length(ctrl_rep1)
+n2 <- length(ctrl_rep2)
+n3 <- length(ctrl_rep3)
+
+group <- rep(c("rep1", "rep2", "rep3"), times = c(n1, n2, n3))
+group <- factor(group, levels = c("rep1", "rep2", "rep3"))
+
+# mapping of colours and shapes
+cols_map <- c(rep1 = "lightsalmon", rep2 = "#66CDAA", rep3 = "#CD96CD")
+border_cols <- c(rep1 = "lightsalmon4", rep2 = "#458B74", rep3 = "#8B668B")
+cols_trans <- adjustcolor(cols_map[as.character(group)], alpha.f = 0.3)
+
+# x and y
+x <- ctrl_vector_231
+y <- ctrl_vector_123
+
+# model
+lm_model <- lm(y ~ x)
+
+# margins and font
+par(mar = c(4, 4, 4, 1), oma = c(1, 1, 1, 1))
+par(family = "serif")
+
+plot(x, y,
+     pch = 21,
+     bg = cols_trans,
+     col = border_cols[as.character(group)],
+     cex = 1,
+     font.main = 2, family = "serif",
+     xlab = "CTRL_1_2_3",
+     ylab = "",
+     cex.lab = 1.2,
+     cex.main = 1.3,
+     cex.axis = 0.9,
+     main = "Pearsons Correlation of Control Replicates",
+     mtext("CTRL_2_3_1", side = 2, line = 4,  
+           cex = 1.1, family = "serif"),
+     xaxt = "n", yaxt = "n")
+
+# axes
+eaxis(side = 1)
+eaxis(side = 2)
+
+# gridlines
+abline(h = pretty(y, n = 10), v = pretty(x, n = 10), col = "lightgray", lty = 3)
+
+# regression line
+abline(lm_model, col = "black", lwd = 2, lty = 3)
+
+# slope text
+slope <- coef(lm_model)[2]
+text(x = max(x)*0.55, y = max(y)*0.95, 
+     labels = paste0("Slope (R) = ", round(slope, 3)), cex = 1.2, family = "serif")
+
+# legend
+legend("topleft",
+       legend = c("Rep1", "Rep2", "Rep3"),
+       pch = 21,
+       pt.bg = cols_map,
+       col = border_cols,
+       bty = "n",               # remove box border (optional)
+       inset = 0.02,            # small inset from edges
+       title = "Replicates",
+       bg = "white",
+       cex = 1)
+
+```
+
+#### Pearsons - Rnase correlation final plot results
+
+```{r, fig.width=7, fig.height=5}
+
+# prepare grouping
+n1 <- length(rnase_rep1)
+n2 <- length(rnase_rep2)
+n3 <- length(rnase_rep3)
+
+group <- rep(c("rep1", "rep2", "rep3"), times = c(n1, n2, n3))
+group <- factor(group, levels = c("rep1", "rep2", "rep3"))
+
+# mapping of colours and shapes
+cols_map <- c(rep1 = "#FFD39B", rep2 = "#FFF0F5", rep3 = "#FF6347")
+border_cols <- c(rep1 = "#8B7355", rep2 = "#8B8386", rep3 = "#8B3626")
+cols_trans <- adjustcolor(cols_map[as.character(group)], alpha.f = 0.3)
+
+# x and y
+x <- rnase_vector_231
+y <- rnase_vector_123
+
+# model
+lm_model <- lm(y ~ x)
+
+# margins and font
+par(mar = c(4, 4, 4, 1), oma = c(1, 1, 1, 1))
+par(family = "serif")
+
+plot(x, y,
+     pch = 21,
+     bg = cols_trans,
+     col = border_cols[as.character(group)],
+     cex = 1,
+     font.main = 2, family = "serif",
+     xlab = "RNASE_1_2_3",
+     ylab = "",
+     cex.lab = 1.2,
+     cex.main = 1.3,
+     cex.axis = 0.9,
+     main = "Pearsons Correlation of RNAse Replicates",
+     mtext("RNASE_2_3_1", side = 2, line = 4,  
+           cex = 1.1, family = "serif"),
+     xaxt = "n", yaxt = "n")
+
+# axes
+eaxis(side = 1)
+eaxis(side = 2)
+
+# gridlines
+abline(h = pretty(y, n = 10), v = pretty(x, n = 10), col = "lightgray", lty = 3)
+
+# regression line
+abline(lm_model, col = "black", lwd = 2, lty = 3)
+
+# slope text
+slope <- coef(lm_model)[2]
+text(x = max(x)*0.6, y = max(y)*0.95, 
+     labels = paste0("Slope (R) = ", round(slope, 3)), cex = 1.2, family = "serif")
+
+# legend
+legend("topleft",
+       legend = c("Rep1", "Rep2", "Rep3"),
+       pch = 21,
+       pt.bg = cols_map,
+       col = border_cols,
+       bty = "n",               # remove box border (optional)
+       inset = 0.02,            # small inset from edges
+       title = "Replicates",
+       bg = "white",
+       cex = 1)
+
+```
+
+#### Spearmans - CTRL Correlation Scatter Plot
+
+```{r,fig.width=7, fig.height=5}
+
+# combine vectors
+x_raw <- c(ctrl_rep1, ctrl_rep2, ctrl_rep3)
+y_raw <- c(ctrl_rep2, ctrl_rep3, ctrl_rep1)
+
+# ranks
+x <- rank(x_raw)
+y <- rank(y_raw)
+
+# grouping
+group <- factor(
+  rep(c("rep1", "rep2", "rep3"),
+      times = c(length(ctrl_rep1),
+                length(ctrl_rep2),
+                length(ctrl_rep3))),
+  levels = c("rep1", "rep2", "rep3")
+)
+
+# colours
+cols_map <- c(rep1 = "lightsalmon", rep2 = "#66CDAA", rep3 = "#CD96CD")
+border_cols <- c(rep1 = "lightsalmon4", rep2 = "#458B74", rep3 = "#8B668B")
+cols_trans <- adjustcolor(cols_map[as.character(group)], alpha.f = 0.3)
+
+# Spearman correlation
+rho <- cor(x, y, method = "spearman")
+
+# rank-based regression
+lm_model <- lm(y ~ x)
+
+# margins and font
+par(mar = c(4, 4, 4, 1), oma = c(1, 1, 1, 1))
+par(family = "serif")
+
+# plot
+plot(
+  x, y,
+  pch = 21,
+  bg = cols_trans,
+  col = border_cols[as.character(group)],
+  cex = 1,
+  xlab = "CTRL_1_2_3",
+  ylab = "",
+  main = "Spearmans Correlation For Control Replicates",
+  xaxt = "n",
+  yaxt = "n",
+  cex.lab = 1.2,
+  cex.main = 1.3,
+  cex.axis = 0.9
+)
+
+mtext("CTRL_2_3_1", side = 2, line = 3, cex = 1.1)
+
+# axes
+axis(1)
+axis(2)
+
+# gridlines
+abline(h = pretty(y, n = 8), v = pretty(x, n = 8), col = "lightgray", lty = 3)
+
+# regression line
+abline(lm_model, col = "black", lwd = 2, lty = 3)
+
+# annotation
+text(
+  x = max(x) * 0.6,
+  y = max(y) * 0.95,
+  labels = expression(rho == 0.989),
+  cex = 1.2
+)
+
+# legend
+legend(
+  "topleft",
+  legend = c("Rep1", "Rep2", "Rep3"),
+  pch = 21,
+  pt.bg = cols_map,
+  col = border_cols,
+  title = "Replicates",
+  bty = "n",
+  bg = "white",
+  inset = 0.02,
+  cex = 1
+)
+
+
+
+```
+
+#### Spearman - RNAse Correlation
+
+```{r,fig.width=7, fig.height=5}
+# combine vectors
+x_raw <- c(rnase_rep1, rnase_rep2, rnase_rep3)
+y_raw <- c(rnase_rep2, rnase_rep3, rnase_rep1)
+
+# ranks
+x <- rank(x_raw)
+y <- rank(y_raw)
+
+# grouping
+group <- factor(
+  rep(c("rep1", "rep2", "rep3"),
+      times = c(length(rnase_rep1),
+                length(rnase_rep2),
+                length(rnase_rep3))),
+  levels = c("rep1", "rep2", "rep3")
+)
+
+# mapping of colours and shapes
+cols_map <- c(rep1 = "#FFD39B", rep2 = "#FFF0F5", rep3 = "#FF6347")
+border_cols <- c(rep1 = "#8B7355", rep2 = "#8B8386", rep3 = "#8B3626")
+cols_trans <- adjustcolor(cols_map[as.character(group)], alpha.f = 0.3)
+
+# Spearman correlation
+rho <- cor(x, y, method = "spearman")
+
+# rank-based regression
+lm_model <- lm(y ~ x)
+
+# margins and font
+par(mar = c(4, 4, 4, 1), oma = c(1, 1, 1, 1))
+par(family = "serif")
+
+# plot
+plot(
+  x, y,
+  pch = 21,
+  bg = cols_trans,
+  col = border_cols[as.character(group)],
+  cex = 1,
+  xlab = "RNAse_1_2_3",
+  ylab = "",
+  main = "Spearmans Correlation For RNAse Replicates",
+  xaxt = "n",
+  yaxt = "n",
+  cex.lab = 1.2,
+  cex.main = 1.3,
+  cex.axis = 0.9
+)
+
+mtext("RNAse_2_3_1", side = 2, line = 3, cex = 1.1)
+
+# axes
+axis(1)
+axis(2)
+
+# gridlines
+abline(h = pretty(y, n = 8), v = pretty(x, n = 8), col = "lightgray", lty = 3)
+
+# regression line
+abline(lm_model, col = "black", lwd = 2, lty = 3)
+
+# annotation
+text(
+  x = max(x) * 0.6,
+  y = max(y) * 0.95,
+  labels = expression(rho == 0.989),
+  cex = 1.2
+)
+
+
+# legend
+legend(
+  "topleft",
+  legend = c("Rep1", "Rep2", "Rep3"),
+  pch = 21,
+  pt.bg = cols_map,
+  col = border_cols,
+  title = "Replicates",
+  bty = "n",
+  bg = "white",
+  inset = 0.02,
+  cex = 1
+)
+
+
+```

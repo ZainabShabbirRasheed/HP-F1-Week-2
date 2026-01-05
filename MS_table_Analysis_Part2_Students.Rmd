@@ -1,0 +1,595 @@
+---
+title: "MS_table_Analysis_Part_2"
+author: "Maïwen Caudron-Herger"
+date: "11/22/2023"
+output: html_document
+editor_options: 
+  markdown: 
+    wrap: sentence
+---
+
+# Average values for each protein
+
+We will now calculate an average value, using the three replicates, for each protein in all CTRL and RNASE fractions.
+We create for this 2 new dataframes which will contain those average values.
+
+```{r}
+  test <- CTRL_table[,1:25]+CTRL_table[,26:50]+CTRL_table[,51:75]
+  dim(test)
+  CTRL_average <- (CTRL_table[,1:25]+CTRL_table[,26:50]+CTRL_table[,51:75])/3
+  View(CTRL_average)
+  RNASE_average <- (RNASE_table[,1:25]+RNASE_table[,26:50]+RNASE_table[,51:75])/3
+View(RNASE_average)
+```
+
+*Exercise: How would you test whether the AVG values in CTRL_table_AVG are correct?*
+
+```{r}
+i.row = sample(1:500,1)
+i.col = sample(1:25,1)
+
+CTRL_average[i.row,i.col]
+
+mean(c(CTRL_table[i.row, i.col], CTRL_table[i.row, i.col+25], CTRL_table[i.row, i.col+50]))
+
+RNASE_average[i.row,i.col]
+
+mean(c(RNASE_table[i.row, i.col], RNASE_table[i.row, i.col+25], RNASE_table[i.row, i.col+50]))
+## why are the values 0 
+```
+
+# Normalization step
+
+We will now normalize the fractions, so that the sum of the protein amount over 25 fractions is 100 for each protein.\
+By doing so, we will be able to better compare the CTRL and RNASE samples.
+
+We will normalize in the tables with the average values created above.
+*To do so, we calculate the total amount of each protein in the 25 fractions and divide the protein amount in each fraction by this sum and multiply by 100.* We will round the numbers to two digits after the decimal point.
+
+We create again new variables.
+There are various reasons to do so: \> 1 - By naming the variables according to what they are, it is easier to reconstitute later on the step-by-step analysis procedure and its rationale.
+\> 2 - It is better not overwriting existing variables, as you might need them later in the analysis.
+\> 3 - In case of mistake, you will not need to repeat the analysis from the beginning as changes will only impact the "new" variables.
+\> 4 - ...
+in progress
+
+-   t is used to transpose the table
+
+-   { x\*100/sum(x)} is the function that basically takes the sum of each row and then divides th elements of each row by it and multiplies it by 100
+
+-   this is the same normalization you do for cell viability except it's code
+
+**Sanity check**
+
+-   You sum up all the values in each row and check if it is 100
+
+-   because we normalized all the elements in that row to 100 **Possible errors**
+
+-   if the protein is present in one group (ctrl) and not in (rnase)
+
+-   when doing the normalization the total would be 0
+
+-   which the computer would tell you is not good
+
+```{r}
+CTRL_normalized <- t(apply(CTRL_average, 1, function(x){
+  x*100/sum(x)
+  }))
+dim(CTRL_normalized)
+RNASE_normalized <- t(apply(RNASE_average, 1, function(x){
+  x*100/sum(x)
+  }))
+dim(RNASE_normalized)
+# Sanity check
+head(apply(CTRL_normalized,1,sum),20)
+head(apply(RNASE_normalized,1,sum),20)
+
+```
+
+-   Round the numbers using the function **round()**
+-   Use the digits to indicate the parameters in case someone else has to refer
+
+```{r}
+CTRL_normalized <- round(CTRL_normalized, digits = 2)
+RNASE_normalized <- round(RNASE_normalized, digits = 2)
+```
+
+-   save the normalized tables
+
+```{r}
+save(CTRL_normalized, file = "CTRL_normalized.Rdata")
+save(RNASE_normalized, file = "RNASE_normalized.Rdata")
+save(CTRL_average, file = "CTRL_average.Rdata")
+save(RNASE_average, file = "RNASE_avergae.Rdata")
+save(CTRL_table, file = "CTRL_table.RData")
+save(RNASE_table, file = "RNASE_table.RData")
+```
+
+-   Plot the normalized data
+
+-   Plot both curves at once using the function **lines()** after creating the plot.
+
+-   We can change the name of the plot to indicate which protein is shown.
+
+Exercise: customize your own protein plot Change the number/line to change protein, if the curves are not so nice.
+
+```{r}
+#randomly select one protein 
+i.protein <- sample (1:500,1)
+# select 1 protein randomly from 1- 500 
+i.name <- rownames (CTRL_normalized)[i.protein]
+par(family = "serif")
+#Plot the CTRL Profile for that protein 
+plot (as.numeric(CTRL_normalized[i.protein,]),  
+                 type = "b",
+                 lty = 1,
+                 lwd = 2, 
+                 col ="darkgreen",
+                 ylim = c(0,
+                          5 +max(c(
+                            as.numeric(CTRL_normalized[i.protein,]),
+                            as.numeric(RNASE_normalized[i.protein,])
+                          ))
+                          ),
+                 xlab ="Fractions",
+                 xaxt = "n",
+                 ylab = "Protein amount (AU)",
+                 main = paste("Distribution of the protein:", i.name))
+      
+ axis(1, at =  1:25, labels = 1:25, cex.axis=0.8,las=2)
+ lines (as.numeric(RNASE_normalized[i.protein,]),
+        type = "b",
+        lty = 1,
+        lwd = 2,
+        col = "darkred",
+        )
+ legend ("topright", 
+         legend = c("CTRL","RNASE"),
+         col = c("darkgreen","darkred"),
+         lty = 1:1,
+         lwd = 2:2,
+         cex=1)
+                 
+
+
+
+```
+
+# Find the position of the absolute maxima for each protein
+
+Additional help can be found in the R slides.
+We will add a column to each dataframe.
+
+```{r}
+# find the position of the maximum 
+position_max_ctrl <- apply(CTRL_normalized, 1, which.max) #position of the max in control
+position_max_rnase <- apply(RNASE_normalized, 1, which.max) # position of the max in RNAse 
+
+#find the values of the maximum 
+value_max_ctrl <- apply(CTRL_normalized,1,max) #values of the max in the control 
+value_max_rnase <- apply(RNASE_normalized,1,max) #values of the max in the RNAse
+```
+
+# Evaluate if there was a shift of the protein
+
+Calculate the distance between the maxima (RNASE max and CTRL max) **Negative distance**: shift to the left, to the lower fractions (loss of partner proteins) **Positive distance**: shift to the right, to the higher fractions (gain of partner proteins)
+
+```{r}
+distance <- position_max_rnase - position_max_ctrl
+range(distance)
+
+```
+
+-   remove the 0 and find the shifts in the data Evaluate the differences: t-test
+
+# Evaluate the different t-tests
+
+Estimate whether the curves are significantly different at the CTRL and RNASE maxima (t-test, p-value, FDR correction)
+
+-   first normalize the replicates
+
+```{r}
+
+Ctrl_reps_norm <- t(apply(CTRL_table, 1, function(x) {
+        x_rep1 <- x[1:25]*100/ sum(x[1:25])
+        x_rep2 <- x[26:50]*100/ sum(x[26:50])
+        x_rep3 <- x[51:75]*100/ sum(x[51:75])
+        c(x_rep1, x_rep2, x_rep3)
+      }))
+
+# rowsums (Ctrl_reps_norm) # should sum up to 300 
+
+rowSums(Ctrl_reps_norm)
+
+# repeat for rnase 
+RNASE_reps_norm <- t(apply(RNASE_table, 1, function(x) {
+        x_rep1 <- x[1:25]*100/ sum(x[1:25])
+        x_rep2 <- x[26:50]*100/ sum(x[26:50])
+        x_rep3 <- x[51:75]*100/ sum(x[51:75])
+        c(x_rep1, x_rep2, x_rep3)
+      }))
+
+# rowsums (Ctrl_reps_norm) # should sum up to 300 
+
+rowSums(RNASE_reps_norm)
+```
+
+-   Now, we can calculate the p-values for the CTRL and RNASE maxima
+
+```{r}
+# CONTROL 
+CTRL_Max_PV <- sapply(1:500, function(x){
+  max = position_max_ctrl[x]
+  reps_ctrl = Ctrl_reps_norm [x, c(max, max+25, max+50)]
+  reps_rnase = RNASE_reps_norm [x, c(max, max+25, max+50)]
+  if (sum(abs(reps_ctrl - reps_rnase) <0.01))
+  {1}
+  else {t.test (reps_ctrl, reps_rnase)$ p.value}
+})
+
+range(CTRL_Max_PV)
+sum(CTRL_Max_PV < 0.05)
+sum(CTRL_Max_PV < 0.01)
+
+#RNASE
+RNASE_Max_PV <- sapply(1:500, function(x){
+  max = position_max_rnase[x]
+  reps_rnase = RNASE_reps_norm [x, c(max, max+25, max+50)]
+  reps_ctrl = Ctrl_reps_norm [x, c(max, max+25, max+50)]
+  if (sum(abs(reps_rnase - reps_ctrl) <0.01))
+  {1}
+  else {t.test (reps_rnase, reps_ctrl)$ p.value}
+})
+
+range(RNASE_Max_PV)
+sum(RNASE_Max_PV < 0.05)
+sum(RNASE_Max_PV < 0.01)
+
+```
+
+-   we want the position of the fraction that is absolute maximum
+
+-   now x is the fraction that is maximum
+
+-   and max is labelled as the max fraction (x) for each protein
+
+-   go to the normalized replicate values , and choose the values of fraction (x) for each replicate
+
+-   it could be a higher or lower value so we should do a paired t test
+
+-   if the values are too close to each other force the t test to give 1 because test will not work
+
+-   take the absolute value of the difference , incase negative , it'll only take the value
+
+-   declare a condition
+
+-   doing the sum of the CTRL_max_pv \< 0.05 will give the number of proteins that have a significant difference in their peak
+
+*Correction for multiple testing!!!*
+
+```{r}
+CTRL_FDR_p_value <- p.adjust(CTRL_Max_PV, method = "fdr")
+RNASE_FDR_p_value <- p.adjust(RNASE_Max_PV, method = "fdr")
+sum(CTRL_FDR_p_value < 0.05)
+sum(RNASE_FDR_p_value < 0.05)
+```
+
+-   figure out which proteins that have the p \<0.05
+
+```{r}
+shift_ctrl <- rownames(CTRL_table)[which(CTRL_FDR_p_value < 0.05)]
+shift_rnase <- rownames(RNASE_table)[which(RNASE_FDR_p_value < 0.05)]
+
+```
+
+-   Calculate the value (protein amount) at the maximum positions
+
+```{r}
+
+sum(CTRL_FDR_p_value < 0.05)
+sum(RNASE_FDR_p_value < 0.05)
+
+```
+
+# Create a "summary" table
+
+-   Summarize the parameters (max fraction, max amount, p-value, FDR, etc ...) and calculate the shift distances
+-   Add the summary columns for the RNASE sample
+-   Add the column with the shift distances
+
+# Analysis of the results
+
+```{r}
+# Create only one summary table
+
+MS_data_Summary <- data.frame(CTRL_normalized,
+                              RNASE_normalized,
+                              position_max_ctrl,
+                              value_max_ctrl,
+                              CTRL_FDR_p_value,
+                              distance,
+                              position_max_rnase,
+                              value_max_rnase,
+                              RNASE_FDR_p_value)
+# Rename the fractions 
+
+CTRL_fractions <- paste (rep("CTRL_Fraction_",25), 1:25, sep = "")
+RNASE_fractions <- paste (rep("RNASE_Fraction_",25), 1:25, sep = "")
+colnames(MS_data_Summary)[1:50] <- c(CTRL_fractions, RNASE_fractions)
+
+# colnames (MS_dataset_Summary) [51] <- "CTRL_Max_Fraction"
+
+```
+
+*Define first what is called a "significant shift"*\
+*Select proteins with significant shifts*
+
+**Brain storming**
+
+1.  at least 1 fraction (\>=)
+2.  atleast 1 significant adjusted p value (\<0.05)
+
+-   there is a shift but it's not significant because the adjusted p value is no below 0.05
+-   so the groups that we get would be : shifting significantly , non shifting , non significantly shifting
+
+```{r}
+#what would be the effect of selection on the distances ? pick the proteins with at least 3 factions 
+plot(sapply (1:5, function(x){
+  sum(abs(distance) >= x)
+}),
+type ="b",
+col ="red",
+lwd = "2",
+main = "Effect of selecting on shift distance",
+ylab = "Number of proteins",
+xlab = "Distance between maxima"
+)
+
+
+```
+
+-   Select proteins with shifts \>= 1 fraction. This means with distances \>=1 or \<= -1.
+
+```{r}
+# Add a column with TRUE/FALSE to test if the shift was equal or larger 1 fraction
+
+```
+
+-   Select shifts with al least 1 significant adjusted p-value
+
+```{r}
+sapply(1:5, function(x){
+  sum(abs(distance) >= x)
+})
+```
+
+## Signifcant shift histogram
+
+-   Select the proteins meeting both critera (TRUE and TRUE)
+
+```{r}
+Sig_shift <- MS_data_Summary[(abs(distance) >=1) & (CTRL_FDR_p_value < 0.05 | RNASE_FDR_p_value <0.05),]
+sig_shift1 <- MS_data_Summary [(abs(distance)>1),]
+sig_shift2 <- MS_data_Summary [(CTRL_FDR_p_value < 0.05 | RNASE_FDR_p_value <0.05),]
+dim(sig_shift1)
+dim(sig_shift2)
+dim(Sig_shift)
+
+
+sum(Sig_shift$distance==0) # should be 0
+range(Sig_shift$CTRL_FDR_p_value) # should not be less than 0.05
+range (Sig_shift$RNASE_FDR_p_value)
+range(Sig_shift$distance)
+```
+
+-   We could make a histogram of the significant shifting distances.
+
+```{r}
+
+
+hist(Sig_shift$distance,
+     breaks = 19, 
+     xlab = "Distance between fractions",
+     col = "mistyrose3", 
+     main = "Singifcant shift", 
+     ylim = c(0,70),
+     xlim = c(-15,5),
+     xaxt ="n" #removes the x axis label
+     )
+axis(1, at = -15 : 5, labels = -15:5, cex.axis = 0.8, las = 2)
+
+```
+
+-   Save this graph as a PDF file
+
+```{r}
+
+hist(Sig_shift$distance,
+     breaks = 19, 
+     xlab = "Distance between fractions",
+     col = "lavender", 
+     main = "Singifcant shift", 
+     ylim = c(0,70),
+     xlim = c(-15,5),
+     xaxt ="n" #removes the x axis label
+     )
+axis(1, at = -15 : 5, labels = -15:5, cex.axis = 0.8, las = 2)
+
+```
+
+-   table with distance \>10 - high performance proteins \## Non significant shift histogram
+-   table with all the non shifting proteins
+
+```{r}
+Non_sig_shift <- MS_data_Summary[!((abs(distance) >=1) & (CTRL_FDR_p_value < 0.05 | RNASE_FDR_p_value <0.05)),]
+dim(Non_sig_shift)
+```
+
+Produce a graph for a non-shifting protein
+
+```{r}
+pdf("Nonsignificantly shifted proteins.pdf", width = 6, height = 4)
+range(Non_sig_shift$distance)
+hist(Non_sig_shift$distance,
+     breaks = 6, 
+     xlab = "Distance between fractions",
+     col = "slategray3", 
+     main = "Non-Singifcant shift", 
+     ylim = c(0,300),
+     xlim = c(-4,2),
+     xaxt ="n" #removes the x axis label
+     )
+axis(1, at = -4 : 2, labels = -4:2, cex.axis = 0.8, las = 2)
+dev.off()
+```
+
+## Important proteins
+
+-   Find an example of proteins with a very large shift (\> 5 fractions)
+
+```{r}
+Important_proteins <- Sig_shift[(abs(Sig_shift$distance) >=5),]
+Super_Important_proteins <- Sig_shift[(abs(Sig_shift$distance) >=10),]
+row.names(Important_proteins)
+dim(Important_proteins)
+row.names(Super_Important_proteins)
+dim(Super_Important_proteins)
+
+```
+
+-   save the tables as CSV files to your computer for further analysis
+
+```{r}
+save(Sig_shift, file = "Significantly_shifting_proteins.Rdata")
+save(Non_sig_shift, file = "Non-significantly_shifting_proteins.Rdata")
+save(MS_data_Summary, file = "MS_data_Summary.Rdata")
+save(Important_proteins, file = "Important_Proteins.Rdata")
+save(Super_Important_proteins, file = "Super_Important_Proteins.Rdata")
+save(counts, file = "RNA_binding_domains.R.data")
+write.csv(counts, file = "RNA binding domains.csv")
+write.csv(Sig_shift, file = "Significantly shifting proteins.csv")
+write.csv(Non_sig_shift, file = "Non-significant shifts.csv")
+write.csv(MS_data_Summary, file = "MS data Summary.csv")
+write.csv(Important_proteins, file = "Important Proteins.csv")
+write.csv(Super_Important_proteins, file = "Super Important Proteins.csv")
+```
+
+## Analysis of RBP2GO data
+
+-   count the number of RNA binding domains in each protein
+
+```{r}
+
+library(dplyr)
+library(stringr)
+library(tidyr)
+
+# Step 1: Extract all IPR entries, e.g. "IPR000504" or "IPR000504[2]"
+counts <- Search_Results_Proteins %>%
+  # Keep only non-NA rows
+  filter(!is.na(RBD_list)) %>%
+  # Split multiple entries into separate rows (separated by semicolon)
+  mutate(RBD_list = str_split(RBD_list, "\\s*[;]\\s*")) %>%
+  unnest(RBD_list) %>%
+  # Extract IPR code and count (if in square brackets)
+  mutate(
+    IPR = str_extract(RBD_list, "IPR\\d+"),
+    Count = as.numeric(str_extract(RBD_list, "(?<=\\[)\\d+(?=\\])"))
+  ) %>%
+  mutate(Count = ifelse(is.na(Count), 1, Count)) %>%
+  # Now count total occurrences (taking into account bracket counts)
+  group_by(IPR) %>%
+  summarise(Total_Count = sum(Count, na.rm = TRUE)) %>%
+  arrange(desc(Total_Count))
+
+# View result
+print(counts)
+
+
+```
+
+## To Do
+
+-   List of distance (graph - histogram)
+    -   gives the shift in proteins in either direction
+    -   draw a curve that shows where that the significant proteins are shifting mostly in the left direction
+-   Numbers (Shift and non shift)
+    -   look at which proteins have a right shift and a left shift
+-   Make graphs of some proteins - which you think are important
+    -   the RDeep graphs
+-   RNA binding domain : Upload the RBP2GO csv on to chat gpt and ask what kind of analysis
+    -   graph of RBDs in significant and non significant and the overlap inbetween them
+-   Gene ontology to look at the function of the significantly shifting proteins - and their fold enrichment
+-   Look at the non significant shifts and see if they have RBDs and why they are not significant
+
+------------------------------------------------------------------------
+
+# SUMMARY SECTION
+
+### Important variables we created for the analysis
+
+> -   [**table**]{style="color:#9F2042"} : dataframe containing the raw data\
+> -   [**protein_name**]{style="color:#9F2042"} : vector containing the names of the proteins\
+> -   [**sel_proteins**]{style="color:#9F2042"} : randomly selected proteins (500 in total)\
+> -   [**sel_table**]{style="color:#9F2042"} : dataframe with the raw data for the selected proteins. It is saved as sel_table.RData and can be re-loaded using load("sel_table.RData")\
+> -   [**sel_info**]{style="color:#9F2042"} : dataframe describing the conditions (replicates, samples, fractions) as found in the dataframe sel_table\
+> -   [**CTRL_table**]{style="color:#9F2042"} : dataframe containing the raw data for the CTRL sample\
+> -   [**RNASE_table**]{style="color:#9F2042"} : dataframe containing the raw data for the RNASE sample\
+> -   [**corr_vect1_CTRL**]{style="color:#9F2042"} : Rep1, Rep2, Rep3\
+> -   [**corr_vect2_CTRL**]{style="color:#9F2042"} : Rep2, Rep3, Rep1\
+> -   [**corr_vect1_RNASE**]{style="color:#9F2042"} : Rep1, Rep2, Rep3\
+> -   [**corr_vect2_RNASE**]{style="color:#9F2042"} : Rep2, Rep3, Rep1\
+> -   [**CTRL_table_AVG**]{style="color:#9F2042"} : dataframe containing average values for each fraction and each protein in the CTRL sample
+> -   [**RNASE_table_AVG**]{style="color:#9F2042"} : dataframe containing average values for each fraction and each protein in the RNASE sample
+> -   [**CTRL_table_norm**]{style="color:#9F2042"} : dataframe containing the normalized values for each fraction and each protein in the CTRL sample
+> -   [**RNASE_table_norm**]{style="color:#9F2042"} : dataframe containing the normalized values for each fraction and each protein in the RNASE sample
+> -   [**Shift_table**]{style="color:#9F2042"} : dataframe containing the summary of the parameters for each protein/shift (in our case here, 1 shift per protein)
+> -   [**Fraction_shift_p1**]{style="color:#9F2042"} : subtable of the shifts with positive distances larger than 1 fraction (distance \>= 1)
+> -   [**Fraction_shift_m1**]{style="color:#9F2042"} : subtable of the shifts with negative distances larger than 1 fraction (distance \<= -1)
+> -   [**Shift_table_1_fract**]{style="color:#9F2042"} : Fraction_shift_p1 and Fraction_shift_m1 combined
+> -   [**Shift_table_1_fract_sig**]{style="color:#9F2042"} : dataframe with the shifts larger than 1 fraction and significant for at least one of the maxima (or both)
+
+### Summary of what we have learned
+
+> -   Set a working directory\
+> -   Work with Rmarkdown\
+> -   Load the raw data\
+> -   Look at the data with [**head()**]{style="color:#9F2042"} or [**View()**]{style="color:#9F2042"}\
+> -   Store data in a variable\
+> -   Check the dimension of a dataframe with [**dim()**]{style="color:#9F2042"}
+
+> -   Randomly select data with [**sample()**]{style="color:#9F2042"}\
+> -   Save, delete and load an R object\
+> -   Select specific information\
+> -   "for" loop in R\
+> -   Calculate correlations with [**cor.test()**]{style="color:#9F2042"}
+
+> -   Graphical representation: scatter plot with [**plot()**]{style="color:#9F2042"}\
+> -   Make your **plot more attractive**\
+> -   Correlation plots
+> -   Add a **trendline** on the plot
+> -   Improve the appearance of the graph (add axis labels, graph title, add text, ...)
+> -   Save a plot to a **PDF file**
+
+> -   Calculate average values for each protein
+> -   **Normalization** step
+> -   Plot the distribution of a selected protein in CTRL and RNASE samples
+
+> -   Find a maximum
+> -   Find the position of a maximum
+> -   Calculate a p-value (**t-test**)
+> -   Calculate an adjusted p-value
+> -   Calculate a shift
+> -   Select a significant shift (selection of specific sub-tables/dataframe)
+> -   Plot a **histogram** and improve appearance
+> -   Save a **dataframe to a text file** (CSV, comma separated values)
+
+------------------------------------------------------------------------
+
+> ### Additional files that can be helpful - see NextCloud
+>
+> -   R_Course_Uwe_Ligges_2012.pdf
+> -   R command cheatsheet.pdf
+> -   rmarkdown-reference.pdf
+> -   rmarkdown-2.0.pdf
+> -   R_ColorChart.pdf

@@ -1,0 +1,470 @@
+---
+title: "MS_table_Analysis_Part_1"
+author: "Maïwen Caudron-Herger"
+date: "11/21/2023"
+output: html_document
+---
+
+```{r knitr_init, echo=FALSE, cache=FALSE}
+## Global options
+knitr::opts_chunk$set(echo=TRUE,cache=TRUE)
+```
+
+------------------------------------------------------------------------
+
+In this script, we will analyze a mass spectrometry dataset.
+
+> **Important!**\
+> *Add as many comments as needed to make it easier to understand*
+
+------------------------------------------------------------------------
+
+# Important steps in data analysis
+
+> -   Data cleaning :
+>     -   For our data set it is already done
+> -   **Data exploration**
+>     -   Descriptive statistics
+>     -   Specific distributions?
+>     -   Graphics
+> -   **Data reduction**
+>     -   not all elements "genes" have variability
+> -   **Modelling/Selection/Interpretation**
+>     -   changing the parameter space of the data set
+>     -   build clusters of genes
+>     -   modelling : specify the distribution
+
+# Load the raw data
+
+> If you are working with a Rmarkdown file, you should store the data you would like to use in the same directory as the Rmarkdown file. Otherwise, you should indicate the path to the data. Your analysis datasets are going to be automatically saved in the same directory as the Rmarkdown file.
+
+### Read the raw data
+
+In my case, I placed the raw data in the same directory as the current Rmarkdown file. So I just need to indicate the name of the data and not the full path.
+
+-   ctrl 1.01 = control replicate 1, fraction 1
+
+-   ctrl 1.04 = control replicate 1, fraction 4
+
+-   ctrl 12.01 = control replicate 12, fraction 1
+
+```{r read raw data table}
+table <- read.table("table_HPF1.csv", header = TRUE, row.names=1, sep = ",")
+save(table, file = "table.RData")
+load("table.RData")
+```
+
+keep the table in the R Data format to be able to load the original one whenever needed
+
+-   if you modify the table , erase or delete it you could just load it again
+
+### Check the content of the table
+
+```{r show table content, eval=FALSE}
+head(table,50)
+View (table)
+```
+
+```{r}
+dim(table)
+dim(table)[1]
+# Gives you the dimension of the table
+```
+
+first index - rows - protein names
+
+second index - coloms - fractions and replicates
+
+# Random selection
+
+Randomly select 500 proteins from the table. These proteins are going to be **your** specific selection of proteins.
+
+### Use the function *sample()*
+
+If you would like to have a reproducible random selection - *e.g.* in case you need to repeat the analysis. You can use the function *set.seed()* in R. Check the function *set.seed()* with *?set.seed()* in the R Console.
+
+-   set.seed : it will make a specific selection
+
+-   nrow - is the row numbers
+
+-   from the 1246 rows in the table , choose 500
+
+```{r reproducible random selection}
+set.seed(70) # but it could also be set.seed(149) or set.seed(942). Take your favorite numbers
+sel_table <- table[sample(nrow(table),500),]
+# head(sel_table)
+# nrow() is a function that calculates the number of rows from a dataframe.  
+dim(sel_table)
+```
+
+```{r view selected proteins}
+head(row.names(sel_table))
+tail(row.names(sel_table))
+```
+
+### Get the name of the proteins
+
+```{r store selected protein names}
+sel_proteins <- row.names(sel_table)
+```
+
+### Save the table as an R object
+
+```{r save selection}
+save(sel_table, file = "sel_table.RData")
+```
+
+Now, your table is safe and can be loaded to the program whenever you need to upload it, using the function *load()*.
+
+```{r load selection, eval=FALSE}
+load("sel_table.RData")
+```
+
+For example: remove the table from the environment
+
+```{r delete from environment and reload, eval=FALSE}
+rm(sel_table)
+# dim(sel_table)
+load("sel_table.RData")
+dim(sel_table)
+```
+
+# Select specific information from the table
+
+### Create a CTRL table and a RNASE table - use the function **grep()**
+
+```{r}
+CTRL_table <- sel_table[,grep("ctrl",colnames(sel_table))]
+RNASE_table <- sel_table[,grep("rnase",colnames(sel_table))]
+save(CTRL_table, file = "CTRL_table.RData")
+save(RNASE_table, file = "RNASE_table.RData")
+dim(CTRL_table)
+dim(RNASE_table)
+```
+
+```         
+grep("ctrl", c("rnase", "rnase", "ctrl.01", "ctrl.02"))- 
+```
+
+-   the grep function selects the coloms that are labelled "ctrl" and puts them in one table
+-   the reason why no rows are defined is because we want all the 500 proteins
+-   the coloumns are the ctrl and rnase and their replicates
+
+check the tables
+
+```{r}
+tail(colnames(CTRL_table))
+head(colnames(RNASE_table))
+```
+
+# Calculate some correlations
+
+> How good are the replicates?
+
+Please note that a correlation is looking at a **linear** relationship.\
+Here, we expect a linear relationship between the replicates as they should be **similar**. If a correlation coefficient is small, it does not necessarily mean that there is no correlation between the variables. It could mean that the correlation is **not linear**!
+
+```{r}
+cor(CTRL_table[,1], CTRL_table[,26])
+# Correlation between the fraction 1 of replicate 1 and fraction 2 of replicate 2 of all 500 proteins 
+```
+
+> Any suggestion?
+
+Calculate the correlation for Rep1 vs. Rep2, Rep2 vs. Rep3 and Rep3 vs. Rep1 of the CTRL sample, all fractions at once.
+
+```{r}
+plot(unlist(as.vector(CTRL_table[,c(1:25,26:50,51:75)])),
+     unlist(as.vector(CTRL_table[,c(26:50,51:75,1:25)]))
+     )
+plot(rank(
+  unlist(
+    as.vector(
+      CTRL_table[,c(1:25,26:50,51:75)]
+      )
+    )
+  ),
+     rank(unlist(as.vector(CTRL_table[,c(26:50,51:75,1:25)])))
+     )
+#
+cor(
+  unlist(as.vector(CTRL_table[,c(1:25,26:50,51:75)])),
+  unlist(as.vector(CTRL_table[,c(26:50,51:75,1:25)])),method = "pearson"
+)
+cor(
+  unlist(as.vector(CTRL_table[,c(1:25,26:50,51:75)])),
+  unlist(as.vector(CTRL_table[,c(26:50,51:75,1:25)])),method = "spearman"
+)
+```
+
+Repeat the same for the RNASE sample.
+
+```{r}
+
+```
+
+```{r}
+plot(unlist(as.vector(RNASE_table[,c(1:25,26:50,51:75)])),
+     unlist(as.vector(RNASE_table[,c(26:50,51:75,1:25)]))
+     )
+plot(rank(
+  unlist(
+    as.vector(
+      RNASE_table[,c(1:25,26:50,51:75)]
+      )
+    )
+  ),
+     rank(unlist(as.vector(RNASE_table[,c(26:50,51:75,1:25)])))
+     )
+cor(
+  unlist(as.vector(RNASE_table[,c(1:25,26:50,51:75)])),
+  unlist(as.vector(RNASE_table[,c(26:50,51:75,1:25)])),method = "pearson"
+)
+cor(
+  unlist(as.vector(RNASE_table[,c(1:25,26:50,51:75)])),
+  unlist(as.vector(RNASE_table[,c(26:50,51:75,1:25)])),method = "spearman"
+)
+```
+
+# Graphical representation of the correlations
+
+> -   Create a scatter plot of the correlation vectors created above for the CTRL replicates.
+> -   use the package - sfsmisc and then use the eaxis function to switch it to sc
+
+```{r}
+# CTRL
+plot(unlist(as.vector(CTRL_table[,c(1:25,26:50,51:75)])),
+     unlist(as.vector(CTRL_table[,c(26:50,51:75,1:25)]))
+     )
+x <- unlist(as.vector(CTRL_table[, c(1:25, 26:50, 51:75)]))
+y <- unlist(as.vector(CTRL_table[, c(26:50, 51:75, 1:25)]))
+par(mar= c(4,4,4,4), oma = c(1,1,1,1))
+# Define replicates
+replicate_group <- c(rep(1, 25), rep(2, 25), rep(3, 25))
+
+# Colors for each replicate
+colors <- c("red", "blue", "green")
+point_colors <- colors[replicate_group]
+
+# Plot
+plot(x, y, col = point_colors, pch = 16,
+     xlab = "X-axis values", ylab = "Y-axis values",
+     main = "CTRL Table Scatter Plot by Replicate")
+
+# Add legend
+legend("topright", legend = c("Rep1", "Rep2", "Rep3"),
+       col = colors, pch = 16)
+
+
+```
+
+USE THE LIBRARY sfsmisc
+
+```{r}
+library(sfsmisc)
+
+# Flatten the table
+x <- unlist(as.vector(CTRL_table[, c(1:25, 26:50, 51:75)]))
+y <- unlist(as.vector(CTRL_table[, c(26:50, 51:75, 1:25)]))
+
+par(mar = c(1, 1, 1, 1), oma = c(2, 2, 2, 2))
+
+# Define replicates
+replicate_group <- c(rep(1, 25), rep(2, 25), rep(3, 25))
+colors <- c("red", "blue", "green")
+point_colors <- colors[replicate_group]
+
+# Plot without default axes
+plot(x, y, col = point_colors, pch = 16,
+     xlab = "X-axis values", ylab = "n",
+     main = "CTRL Table Scatter Plot by Replicate",
+     xaxt = "n", yaxt = "n")
+
+# Add axes in scientific notation
+eaxis(side = 1)  # x-axis
+eaxis(side = 2)  # y-axis
+
+# Add legend
+legend("topright", legend = c("Rep1", "Rep2", "Rep3"),
+       col = colors, pch = 16)
+
+```
+
+```{r}
+# RNASE
+plot(unlist(as.vector(RNASE_table[,c(1:25,26:50,51:75)])),
+     unlist(as.vector(RNASE_table[,c(26:50,51:75,1:25)]))
+     )
+```
+
+```{r}
+# How to change the axis labels type ex: 1.5.10e8 ...
+plot(unlist(as.vector(RNASE_table[,c(1:25,26:50,51:75)])),
+     unlist(as.vector(RNASE_table[,c(26:50,51:75,1:25)])),
+     xaxt ="n",
+     yaxt = "n"
+     )
+
+```
+
+> -   Add a trendline to the plot using a linear model fitting the data. Get the slope determined from this linear model (R=).
+
+Calculate a trendline using a linear model - function lm().\
+Get help on that function from the help menu in RStudio.
+
+```{r Add a trendline to the plot}
+library(sfsmisc)
+
+# Flatten CTRL table
+CTRL_vector_rep1 <- unlist(as.vector(CTRL_table[, 1:25]))
+CTRL_vector_rep2 <- unlist(as.vector(CTRL_table[, 26:50]))
+CTRL_vector_rep3 <- unlist(as.vector(CTRL_table[, 51:75]))
+CTRL_vector_123 <- (c(CTRL_vector_rep1,CTRL_vector_rep2, CTRL_vector_rep3))
+CTRL_vector_231 <- (c(CTRL_vector_rep2,CTRL_vector_rep3, CTRL_vector_rep1))
+
+
+# Define replicates & colors
+replicate_group <- c(rep(1, 25), rep(2, 25), rep(3, 25))
+colors <- c("red", "blue", "green")
+point_colors <- colors[replicate_group]
+
+# Plot points without default axes
+plot(unlist(as.vector(CTRL_table[, c(1:25, 26:50, 51:75)])),
+     unlist(as.vector(CTRL_table[, c(26:50, 51:75, 1:25)])),
+     col = point_colors,
+     pch = 17,
+     xlab = "X-axis values",
+     ylab = "",
+     main = "CTRL Table Scatter Plot with Trendline",
+     xaxt = "n",  # remove default x-axis
+     yaxt = "n")  # remove default y-axis
+
+# Add axes in scientific notation
+eaxis(side = 1)
+eaxis(side = 2)
+
+# Add legend
+legend("topright", legend = c("Rep1", "Rep2", "Rep3"),
+       col = colors, pch = 17)
+
+# Fit linear model : S
+lm_model <- lm(CTRL_vector_123 ~ CTRL_vector_231)
+
+
+# Add trendline
+abline(lm_model, col = "black", lwd = 2)
+
+# Extract slope & intercept
+slope <- coef(lm_model)[2]
+intercept <- coef(lm_model)[1]
+
+# Add slope to plot
+text(x = max(x)*0.6, y = max(y)*0.9, 
+     labels = paste0("Slope (R) = ", round(slope, 3)), cex = 1.2)
+
+```
+
+```{r Make a nice plot}
+
+```
+
+To Do:\
+\> - Improve the appearance of the graphs. Make it more friendly and decent colorful. \> - Add axis labels \> - Add a title to the plot \> - Add text to the plot \> - Save your plot to a pdf file using the function pdf()
+
+```{r}
+pdf("CTRL_correlation.pdf", width = 7, height =6)
+library(sfsmisc)
+
+# Flatten CTRL table
+CTRL_vector_rep1 <- unlist(as.vector(CTRL_table[, 1:25]))
+CTRL_vector_rep2 <- unlist(as.vector(CTRL_table[, 26:50]))
+CTRL_vector_rep3 <- unlist(as.vector(CTRL_table[, 51:75]))
+CTRL_vector_123 <- (c(CTRL_vector_rep1,CTRL_vector_rep2, CTRL_vector_rep3))
+CTRL_vector_231 <- (c(CTRL_vector_rep2,CTRL_vector_rep3, CTRL_vector_rep1))
+
+
+# Define replicates & colors
+replicate_group <- c(rep(1, 25), rep(2, 25), rep(3, 25))
+colors <- c("red", "blue", "green")
+point_colors <- colors[replicate_group]
+
+# Plot points without default axes
+plot(unlist(as.vector(CTRL_table[, c(1:25, 26:50, 51:75)])),
+     unlist(as.vector(CTRL_table[, c(26:50, 51:75, 1:25)])),
+     col = point_colors,
+     pch = 17,
+     xlab = "X-axis values",
+     ylab = "",
+     main = "CTRL Table Scatter Plot with Trendline",
+     xaxt = "n",  # remove default x-axis
+     yaxt = "n")  # remove default y-axis
+
+# Add axes in scientific notation
+eaxis(side = 1)
+eaxis(side = 2)
+
+# Add legend
+legend("topright", legend = c("Rep1", "Rep2", "Rep3"),
+       col = colors, pch = 17)
+
+# Fit linear model : S
+lm_model <- lm(CTRL_vector_123 ~ CTRL_vector_231)
+
+
+# Add trendline
+abline(lm_model, col = "black", lwd = 2)
+
+# Extract slope & intercept
+slope <- coef(lm_model)[2]
+intercept <- coef(lm_model)[1]
+
+# Add slope to plot
+text(x = max(x)*0.6, y = max(y)*0.9, 
+     labels = paste0("Slope (R) = ", round(slope, 3)), cex = 1.2)
+dev.off()
+```
+
+> -   Check the quality of your script and re-arrange if necessary!!!
+
+> -   Same for the RNASE replicates
+
+```{r}
+
+```
+
+Additional information can be found in the R slides. Or type plot in the "Help" panel.
+
+------------------------------------------------------------------------
+
+# SUMMARY SECTION
+
+> ### Important variables we created for the analysis
+>
+> -   [**table**]{style="color:#9F2042"} : dataframe containing the raw data\
+> -   [**protein_name**]{style="color:#9F2042"} : vector containing the names of the proteins\
+> -   [**sel_proteins**]{style="color:#9F2042"} : randomly selected proteins (500 in total)\
+> -   [**sel_table**]{style="color:#9F2042"} : dataframe with the raw data for the selected proteins. It is saved as sel_table.RData and can be re-loaded using load("sel_table.RData")
+
+> -   **add here you own variables**
+
+### Summary of what we have learned
+
+> -   Load the raw data\
+> -   Look at the data with [**head()**]{style="color:#9F2042"} or [**View()**]{style="color:#9F2042"}\
+> -   Store data in a variable\
+> -   Check the dimension of a dataframe with [**dim()**]{style="color:#9F2042"}\
+> -   Randomly select data with [**sample()**]{style="color:#9F2042"}\
+> -   Save, delete and load an R object\
+> -   Select specific information\
+> -   "for" loop in R\
+> -   Calculate correlations with [**cor.test()**]{style="color:#9F2042"}\
+> -   Graphical representation: scatter plot with [**plot()**]{style="color:#9F2042"}
+> -   Make your plot more attractive
+
+### Additional files that can be helpful - see NextCloud
+
+> -   R_Course_Uwe_Ligges_2012.pdf
+> -   R command cheatsheet.pdf
+> -   rmarkdown-reference.pdf
+> -   rmarkdown-2.0.pdf
+> -   R_ColorChart.pdf
